@@ -6,7 +6,7 @@ export async function drive({ round, count, playOnly = false }) {
   const { CARDS } = await import('/shared/cards.mjs');
   const { openTransport, transportName } = selectTransport('quic');
   const clients = [], ids = new Set(), battles = new Set();
-  let failure, closing = false, index = 0, phase = 'connect', revision = 0, frameCount = 0;
+  let failure, diagnostic, closing = false, index = 0, phase = 'connect', revision = 0, frameCount = 0;
   const check = (ok, why) => { if (!ok || failure) throw new Error(failure ?? why); };
   const sleep = ms => new Promise(done => setTimeout(done, ms));
   const canonical = value => JSON.stringify(value, (_, obj) => obj && typeof obj === 'object' && !Array.isArray(obj)
@@ -37,8 +37,19 @@ export async function drive({ round, count, playOnly = false }) {
       } };
     }, {
       onActivity() {},
+      // Store only a seat number, counters and a category. The session
+      // invokes onClose before onError when it rejects a response.
+      onStatus({ state, code }) {
+        if (closing || !['failed', 'closed'].includes(state)) return;
+        diagnostic ??= { seat, sequence: c.seq, writes: c.writes,
+          kind: code === 'timeout' ? 'timeout' : state };
+      },
       onClose() { if (!closing) failure ??= 'transport'; },
-      onError() { failure ??= 'transport'; },
+      onError() {
+        if (closing) return;
+        failure ??= 'transport';
+        diagnostic ??= { seat, sequence: c.seq, writes: c.writes, kind: 'invalid-response' };
+      },
       onMessage(m) {
         if (++c.seq !== m.message_seq) failure ??= 'sequence';
         if (m.command_id === null) {
@@ -179,7 +190,7 @@ export async function drive({ round, count, playOnly = false }) {
     check(!failure && ids.size === count, 'outcome');
     return { round, count, battles: battles.size, revision, frames: frameCount, connections: clients.length };
   } catch (err) {
-    return { round, index, phase, failure: reason(failure ?? err.message, 'unclassified') };
+    return { round, index, phase, failure: reason(failure ?? err.message, 'unclassified'), diagnostic };
   } finally {
     closing = true;
     for (const c of clients) c.session?.disconnect();
