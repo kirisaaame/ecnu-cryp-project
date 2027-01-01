@@ -12,6 +12,14 @@ export async function drive({ round, count, playOnly = false }) {
   const canonical = value => JSON.stringify(value, (_, obj) => obj && typeof obj === 'object' && !Array.isArray(obj)
     ? Object.fromEntries(Object.keys(obj).sort().map(key => [key, obj[key]])) : obj);
   const shared = ({ viewer_player_id, self_hand, ...rest }) => canonical(rest);
+  // Assign opaque aliases to the full ordered pair of views. Only adjacent
+  // snapshots need comparing. Never export either player's private data.
+  let priorViews, view = 0;
+  function viewAlias() {
+    const both = canonical(clients.map(c => c.view));
+    if (both !== priorViews) { view++; priorViews = both; }
+    return view;
+  }
   const reasons = new Set(['RATE_LIMITED', 'ROUND_MISMATCH', 'COMMAND_ID_CONFLICT', 'SERVER_BUSY',
     'COMMAND_BUDGET_EXHAUSTED', 'transport', 'sequence', 'timeout', 'receipt', 'identity',
     'authorization', 'push', 'revision', 'projection', 'duplicate', 'changed', 'unique',
@@ -100,6 +108,7 @@ export async function drive({ round, count, playOnly = false }) {
   }
   async function pair(c) {
     const before = revision;
+    const viewBefore = playOnly ? undefined : viewAlias();
     const card = c.view.self_hand.find(k => CARDS[k.definition_id].kind === 'attack');
     check(card, 'attack');
     const req = c.command('PlayCard', { card_instance_id: card.card_instance_id,
@@ -116,6 +125,8 @@ export async function drive({ round, count, playOnly = false }) {
       return;
     }
     const own = canonical(c.view), peer = canonical(c.peer.view);
+    const viewAfter = viewAlias();
+    check(viewAfter !== viewBefore, 'changed');
     phase = 'duplicate';
     const second = await send(c, req);
     check(c.last === raw, 'serialization');
@@ -127,9 +138,14 @@ export async function drive({ round, count, playOnly = false }) {
     const synced = await send(c.peer, c.peer.command('SyncState'));
     check(synced.reason === 'sync' && canonical(synced.snapshot) === peer
       && clients.every(p => !p.queue.length), 'changed');
+    c.view = second.snapshot;
+    c.peer.view = synced.snapshot;
+    const viewRepeat = viewAlias();
+    check(viewRepeat === viewAfter, 'changed');
     compare(c, c.peer, revision);
     const n = (round - 1) * count + index;
     await window.recordPair({ index, seat: c.seat, battle: battles.size, before, after: first.snapshot.revision,
+      viewBefore, viewAfter, viewRepeat,
       repeat: second.snapshot.revision, result: first.status, repeated: second.status,
       original: second.original.status, commits: commits(first), extra: commits(second), alias: n });
   }

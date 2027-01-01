@@ -1,4 +1,4 @@
-//! A standalone loopback check, not a replacement for the combined S9 run.
+//! Native loopback probe. Each connection gets a new endpoint and disabled resumption.
 use anyhow::Result;
 use rustls::pki_types::{CertificateDer, pem::PemObject};
 use std::{
@@ -20,8 +20,9 @@ async fn main() -> Result<()> {
     let roots = Arc::new(roots);
     let rounds = match std::env::args().nth(1).as_deref() {
         Some("control") => 0,
+        Some("round") => 1,
         Some("sample") => 5,
-        _ => anyhow::bail!("expected control or sample"),
+        _ => anyhow::bail!("expected control, round or sample"),
     };
     let clock = Instant::now();
     for round in 1..=rounds.max(1) {
