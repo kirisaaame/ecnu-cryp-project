@@ -26,7 +26,11 @@ export async function probeCertificate(binary, dir, fixture, mode, name = fixtur
   const rows = [];
   try {
     await room.wait();
-    const child = spawn(binary, [mode], { windowsHide: true, stdio: ['ignore','pipe','ignore'] });
+    const child = spawn(binary, [mode], { windowsHide: true, stdio: ['ignore','pipe','pipe'] });
+    let diagnostic;
+    createInterface({ input: child.stderr }).on('line', line => {
+      if (/^probe=(?:bind|idle) index=\d+(?: os=-?\d+)?$/.test(line)) diagnostic = line;
+    });
     const done = new Promise(resolve => {
       child.once('error', () => resolve(-1));
       child.once('close', resolve);
@@ -43,7 +47,12 @@ export async function probeCertificate(binary, dir, fixture, mode, name = fixtur
         assert.ok(row.end_us >= row.start_us && row.start_us >= (rows.at(-1)?.end_us ?? 0));
         rows.push(row);
       }
-      assert.equal(await done, 0);
+      const code = await done;
+      if (code !== 0) {
+        const failure = { code, stage: name, completed: rows.length, diagnostic };
+        appendFileSync(join(dir, 'probe-errors.jsonl'), JSON.stringify(failure) + '\n');
+        throw new Error('Native certificate probe failed: ' + JSON.stringify(failure));
+      }
     } finally {
       if (child.exitCode === null && !child.signalCode) child.kill();
       await done;

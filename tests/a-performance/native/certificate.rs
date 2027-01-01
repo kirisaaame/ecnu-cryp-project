@@ -8,6 +8,7 @@ use std::{
 use tokio::time::{sleep, timeout};
 use wtransport::{
     ClientConfig, Endpoint,
+    config::IpBindConfig,
     endpoint::ConnectOptions,
     error::{ConnectingError, ConnectionError},
 };
@@ -32,10 +33,16 @@ async fn main() -> Result<()> {
             tls.resumption = rustls::client::Resumption::disabled();
             let endpoint = Endpoint::client(
                 ClientConfig::builder()
-                    .with_bind_default()
+                    .with_bind_config(IpBindConfig::LocalV6)
                     .with_custom_tls(tls)
                     .build(),
-            )?;
+            )
+            .inspect_err(|err| {
+                eprintln!(
+                    "probe=bind index={index} os={}",
+                    err.raw_os_error().unwrap_or(-1)
+                );
+            })?;
             let options = ConnectOptions::builder("https://localhost:4433/game")
                 .add_header("origin", "https://localhost:3000")
                 .build();
@@ -64,7 +71,9 @@ async fn main() -> Result<()> {
             endpoint.close(0u32.into(), b"");
             let end = clock.elapsed().as_micros();
             println!("{round} {index} {outcome} {start} {end}");
-            timeout(Duration::from_secs(3), endpoint.wait_idle()).await?;
+            timeout(Duration::from_secs(3), endpoint.wait_idle())
+                .await
+                .inspect_err(|_| eprintln!("probe=idle index={index}"))?;
             sleep(Duration::from_millis(60)).await;
         }
     }
