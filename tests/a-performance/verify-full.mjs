@@ -9,6 +9,21 @@ import { convert, schedule } from './prepare.mjs';
 import { summarize } from './summary.mjs';
 import { playRows, certificateRows, pairRows } from './full-evidence.mjs';
 
+export function verifyResets(trace, count) {
+  const { game, resets, pairs } = trace;
+  assert.ok(game.processes === 2 && game.connections === 2 && game.battles === 1
+    && game.revision === 5 + count * 2 && resets.length === count);
+  for (const [i, row] of resets.entries()) {
+    const index = i + 1;
+    assert.deepEqual(row, { index, revision: 5 + index * 2, cached: index });
+    if (trace.label === 'pairs') {
+      const p = pairs[i];
+      assert.ok(p.battle === 1 && p.seat === 1 && p.before === row.revision - 2
+        && p.after === row.revision - 1 && p.repeat === p.after);
+    }
+  }
+}
+
 export function verifyFull(dir) {
   const read = file => readFileSync(join(dir, file), 'utf8');
   const json = file => JSON.parse(read(file));
@@ -16,6 +31,12 @@ export function verifyFull(dir) {
   const digest = file => createHash('sha256').update(read(file)).digest('hex');
   const plan = json('plan.json'), env = json('environment.json'), status = json('status.json');
   const { run } = plan;
+  const fixed = env.workload === 'F-NORMAL';
+  assert.ok(fixed || env.workload === 'continuous' || env.workload === undefined);
+  if (fixed) {
+    assert.ok(env.frozen.fixture === plan.fixture && env.browserProcesses === 2
+      && env.mode === 'headless' && env.rules === 'coop-demo-v1');
+  }
   assert.ok(plan.dirty === false && plan.rustc && plan.cargo && plan.commit);
   assert.ok(status.valid && status.smoke === false && status.round === 5 && status.stage === 'collect');
   assert.ok(status.run === run && env.run === run && env.frozen.cargo === plan.cargoLock
@@ -37,11 +58,13 @@ export function verifyFull(dir) {
       const game = item.game;
       assert.ok(item.label === label && item.round === round && item.clean === true && item.sockets === 0);
       assert.ok(!game.failure && game.round === round && game.count === count
-        && game.connections === 2 && game.battles > 1);
+        && game.connections === 2);
+      if (fixed) verifyResets(item, count);
+      else assert.ok(game.battles > 1);
       return item;
     }
     const play = trace('play', 1100), pairs = trace('pairs', 1000);
-    assert.equal(pairs.game.revision, pairs.pairs.at(-1).repeat);
+    assert.equal(pairs.game.revision, pairs.pairs.at(-1).repeat + Number(fixed));
     assert.equal(pairs.game.battles, pairs.pairs.at(-1).battle);
     battles.push({ round, play: play.game.battles, pairs: pairs.game.battles });
     raw.push(...playRows(run, round, play),

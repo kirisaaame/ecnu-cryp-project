@@ -20,9 +20,9 @@ export function buildProbe(dir, target = resolve('target')) {
   return binary;
 }
 
-export async function probeCertificate(binary, dir, fixture, mode, name = fixture + '-' + mode) {
+export async function probeCertificate(binary, dir, fixture, mode, name = fixture + '-' + mode, start = launchRoom) {
   assert.ok(['control', 'round', 'sample'].includes(mode));
-  const room = launchRoom(fixture);
+  const room = start(fixture);
   const rows = [];
   try {
     await room.wait();
