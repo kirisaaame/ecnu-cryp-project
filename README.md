@@ -1,14 +1,24 @@
 # SecureGameLink
 
-SecureGameLink 以联机卡牌对局为场景，通过**右侧节点动画**演示通信中的密码学。玩家可以观察 TLS 如何验证服务器身份，了解认证加密如何保护消息，再通过重发请求和伪造数值，理解为什么加密后仍需服务端校验。
+与 AI 或另一名玩家组队打牌，通过右侧节点动画了解客户端如何验证服务器身份、消息如何加密，以及为什么同一条出牌请求重发后只结算一次。
 
-## Quick Start
+**[下载 Windows x64 完整包（v1.0.0，161.65 MiB）](https://github.com/kirisaaame/ecnu-cryp-project/releases/download/v1.0.0/SecureGameLink-v1.0.0-Windows-x64.zip)** · [S9 性能验收资料包](https://github.com/kirisaaame/ecnu-cryp-project/releases/download/v1.0.0/SecureGameLink-v1.0.0-S9-Evidence.zip) · [发行说明与 SHA-256](https://github.com/kirisaaame/ecnu-cryp-project/releases/tag/v1.0.0)
 
-**Windows 本机 QUIC**　候选包完整解压后双击 [启动本机QUIC.cmd](启动本机QUIC.cmd)。需要 Node.js 22 以上、Python 3、OpenSSL 3。两个窗口可演示双人对战和战术聊天，单人可在其中一个点「快速体验」。从源码使用时先按[构建与运行指南](docs/progress/A-15-Windows本机QUIC验收.md)准备 Release 房间、聊天 Wasm 和 Firefox。
+## 单人 AI 快速开始
 
-**Windows 单人 AI 演示**　安装 Node.js 22+、npm 和 OpenSSL。下载并完整解压项目，双击根目录的 [启动单人练习.cmd](启动单人练习.cmd)。首次使用会安装缺少的依赖和项目专用 Firefox。进入牌局后，在左栏选择「伪报伤害」「重复出牌」或「证书验证」并确认开始。提交实验后，右栏显示四步判断动画。点击「重播」只回放，不重复操作。关闭练习窗口即可停服。
+**运行环境**　Windows x64、Node.js 22 或更高版本、Python 3、OpenSSL 3。完整包已含 Firefox、项目依赖、Rust 房间程序和聊天 Wasm，无需编译。GitHub 的 `Source code` 归档仅含源码。
 
-已安装依赖和专用浏览器时，也可以在项目根目录运行 `node server/lan/practice.mjs`。练习走本机 WS，证书实验使用独立的 TLS 探针。真实双人聊天使用 [启动战术聊天.cmd](启动战术聊天.cmd)。
+1. 将 Windows 完整包**全部解压**到个人可写目录，例如「下载」。打开解压后的 `SecureGameLink-QUIC-Windows-68113289` 文件夹。
+2. 双击 **`启动本机QUIC.cmd`**，保留命令行窗口。首次启动会生成本机证书，随后打开两个 Firefox 窗口。
+3. 关掉其中一个窗口，在另一个窗口点 **「快速体验」**，系统会自动分配 AI 队友。无需房间码。关闭最后一个游戏窗口即可停服。
+
+**只演示安全实验**　双击 **`启动单人练习.cmd`** 即可直接与 AI 组队。左侧选择「伪报伤害」「重复出牌」或「证书验证」，确认开始后按提示操作，右侧会逐步解释结果。练习使用本机明文 WS，证书验证由独立 TLS 探针执行。
+
+**本机双人和战术聊天**　保留两个 QUIC 窗口，双方点「双人联机」并勾选「启用战术通讯」，一方建房，另一方输入房间 ID 加入。双方核对聊天指纹后即可发消息。详见[启动步骤与故障排查](docs/progress/A-15-Windows本机QUIC验收.md)。
+
+## 其他运行方式
+
+从源码运行本机 QUIC，请先按[构建指南](docs/progress/A-15-Windows本机QUIC验收.md#从源码复现)准备 Rust 房间、聊天 Wasm 和 Firefox。
 
 ### 开发者本机 Web 入口
 
@@ -37,7 +47,7 @@ npm start
 
 - **联机卡牌对战**　点击「快速体验」与 AI 组队，或用「双人联机」在本机打开两个窗口协作。通过房间码在局域网内使用 WSS 对战。
 - **三类对照实验**　用「证书验证」比较信任链和主机名错误，用「重复出牌」观察同一张牌是否结算两次，用「伪报伤害」检查客户端能否指定伤害、能量或生命值。
-- **战术聊天**　双方从[双流入口](docs/progress/A-08-局域网聊天入房授权.md#6-新入口怎么用)进入同一房间，核对指纹后可发中文消息和战术标记。房主需先构建 Rust 房间和聊天 Wasm。
+- **战术聊天**　本机双窗口可直接使用完整包。跨电脑聊天请按[局域网聊天准备步骤](docs/progress/A-08-局域网聊天入房授权.md#6-新入口怎么用)构建房主程序，使用 `启动战术聊天.cmd`。双方核对指纹后可发中文消息和战术标记。
 
 ### 右侧节点动画
 

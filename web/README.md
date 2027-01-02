@@ -1,5 +1,6 @@
 # SecureGameLink Web Demo
 
+本文介绍源码中的本机 WS 和局域网 WSS 演示。使用 Windows 完整包请看[正式版下载和单人 AI 启动方法](../README.md#单人-ai-快速开始)。
 
 左侧选实验，右侧跟随节点动画观察证书验证、消息保护与服务端校验，中央牌桌显示操作结果。
 
@@ -87,21 +88,18 @@ npm start
 
 ### 1. 两人各准备一次
 
-局域网测试版在 `codex/a-protocol` 分支。已在自己分支开发的组员可用独立工作目录，保留原工作区。
+两人使用同一版本。Windows 完整包已附依赖和专用 Firefox，可直接按[房间码联机](#房间码联机)操作。从源码运行时，在同一版本的仓库根目录执行以下命令。
 
 ```powershell
-git fetch origin
-git worktree add --detach ../sgl-lan origin/codex/a-protocol
-cd ../sgl-lan
 npm ci
 npm run lan:setup
 ```
 
-已经检出测试版时只运行最后两条。安装脚本使用项目锁定的 Playwright Firefox，默认下载到 `.browser-cache`。以后更新测试副本时，在干净的测试目录执行 `git fetch origin` 和 `git switch --detach origin/codex/a-protocol`。依赖变更后重新安装。
+安装脚本将项目锁定的 Playwright Firefox 下载到 `.browser-cache`。依赖变更后重新安装。
 
 ### 房间码联机
 
-双方确认 `git rev-parse HEAD` 相同。使用 Node.js 22+ 和 npm，房主还需 OpenSSL（可用 `OPENSSL_PATH` 指定）。无需传文件或安装系统证书。
+双方使用同一份完整包，或在源码目录用 `git rev-parse HEAD` 核对提交号。使用 Node.js 22+ 和 npm，房主还需 OpenSSL（可用 `OPENSSL_PATH` 指定）。无需传文件或安装系统证书。
 
 **Windows 双击启动。** 在解压或检出的仓库根目录双击 [启动联机.cmd](../启动联机.cmd)。没有 `node_modules` 时会按锁文件安装依赖，缺少项目 Firefox 时会下载。首次安装需要联网。若依赖不完整，请在仓库根目录运行 `npm ci` 和 `npm run lan:setup`。
 
@@ -175,7 +173,7 @@ npm start
 
 显式在操作系统/浏览器中信任本机生成的公共证书后，访问 [https://localhost:3000](https://localhost:3000)。不要在浏览器警告页点击跳过，也不要关闭验证。测试证书的 SAN 是 localhost；若用 IP 访问而证书不含该 IP，会被正确拒绝。私钥不能入库或发给其他玩家。停止该次运行后可清除两个 SGL_TLS_* 环境变量恢复默认 HTTP。
 
-浏览器出牌轨迹没有提供实际密钥交换组或加密套件。四个教学主题讲解协议原理，不表示本次出牌执行了整套握手。当前游戏走 WebSocket，QUIC、指定套件与组核验、正式五轮性能实验仍待完成。
+Web Demo 的出牌轨迹不提供实际密钥交换组或加密套件。四个教学主题讲解协议原理，一次出牌不会重新执行整套握手。要体验正式 QUIC 连接，见[本机 QUIC 入口](../docs/progress/A-15-Windows本机QUIC验收.md)。
 
 ## 测试与证据
 
@@ -190,7 +188,7 @@ npm audit
 
 浏览器测试在测试进程内自动启动本机服务并在结束时停止，不依赖系统进程树查询或批量结束。运行前停止手动占用 3000 的服务；确需复用时可设置 SGL_E2E_REUSE=1，并确认该服务是当前代码。截图在 artifacts/screenshots，失败 trace 在 test-results。服务端脱敏 JSONL 保存在 artifacts/logs，前端「导出本次事件记录」下载本连接最近 32 条轨迹，不包含原始请求、完整手牌或密钥。
 
-已验证结果和未完成范围详见 [Web 适配与验证](../docs/11-Web初版适配与验证.md)。Web 回归只覆盖现有功能，正式性能验收另行采样。
+[Web 适配与验证](../docs/11-Web初版适配与验证.md)记录本页的回归结果。正式性能验收使用 QUIC 和两个独立的 Firefox 进程，见[固定开局五轮实测](../docs/progress/S9-固定开局双进程验收.md)。
 
 ## 代码入口
 
