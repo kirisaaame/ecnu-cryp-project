@@ -6,12 +6,20 @@ export async function drive({ round, count, playOnly = false }) {
   const { CARDS } = await import('/shared/cards.mjs');
   const { openTransport, transportName } = selectTransport('quic');
   const clients = [], ids = new Set(), battles = new Set();
-  let failure, closing = false, index = 0, phase = 'connect', revision = 0, frameCount = 0;
+  let failure, diagnostic, closing = false, index = 0, phase = 'connect', revision = 0, frameCount = 0;
   const check = (ok, why) => { if (!ok || failure) throw new Error(failure ?? why); };
   const sleep = ms => new Promise(done => setTimeout(done, ms));
   const canonical = value => JSON.stringify(value, (_, obj) => obj && typeof obj === 'object' && !Array.isArray(obj)
     ? Object.fromEntries(Object.keys(obj).sort().map(key => [key, obj[key]])) : obj);
   const shared = ({ viewer_player_id, self_hand, ...rest }) => canonical(rest);
+  // Assign opaque aliases to the full ordered pair of views. Only adjacent
+  // snapshots need comparing. Never export either player's private data.
+  let priorViews, view = 0;
+  function viewAlias() {
+    const both = canonical(clients.map(c => c.view));
+    if (both !== priorViews) { view++; priorViews = both; }
+    return view;
+  }
   const reasons = new Set(['RATE_LIMITED', 'ROUND_MISMATCH', 'COMMAND_ID_CONFLICT', 'SERVER_BUSY',
     'COMMAND_BUDGET_EXHAUSTED', 'transport', 'sequence', 'timeout', 'receipt', 'identity',
     'authorization', 'push', 'revision', 'projection', 'duplicate', 'changed', 'unique',
@@ -29,8 +37,19 @@ export async function drive({ round, count, playOnly = false }) {
       } };
     }, {
       onActivity() {},
+      // Store only a seat number, counters and a category. The session
+      // invokes onClose before onError when it rejects a response.
+      onStatus({ state, code }) {
+        if (closing || !['failed', 'closed'].includes(state)) return;
+        diagnostic ??= { seat, sequence: c.seq, writes: c.writes,
+          kind: code === 'timeout' ? 'timeout' : state };
+      },
       onClose() { if (!closing) failure ??= 'transport'; },
-      onError() { failure ??= 'transport'; },
+      onError() {
+        if (closing) return;
+        failure ??= 'transport';
+        diagnostic ??= { seat, sequence: c.seq, writes: c.writes, kind: 'invalid-response' };
+      },
       onMessage(m) {
         if (++c.seq !== m.message_seq) failure ??= 'sequence';
         if (m.command_id === null) {
@@ -100,6 +119,7 @@ export async function drive({ round, count, playOnly = false }) {
   }
   async function pair(c) {
     const before = revision;
+    const viewBefore = playOnly ? undefined : viewAlias();
     const card = c.view.self_hand.find(k => CARDS[k.definition_id].kind === 'attack');
     check(card, 'attack');
     const req = c.command('PlayCard', { card_instance_id: card.card_instance_id,
@@ -116,6 +136,8 @@ export async function drive({ round, count, playOnly = false }) {
       return;
     }
     const own = canonical(c.view), peer = canonical(c.peer.view);
+    const viewAfter = viewAlias();
+    check(viewAfter !== viewBefore, 'changed');
     phase = 'duplicate';
     const second = await send(c, req);
     check(c.last === raw, 'serialization');
@@ -127,9 +149,14 @@ export async function drive({ round, count, playOnly = false }) {
     const synced = await send(c.peer, c.peer.command('SyncState'));
     check(synced.reason === 'sync' && canonical(synced.snapshot) === peer
       && clients.every(p => !p.queue.length), 'changed');
+    c.view = second.snapshot;
+    c.peer.view = synced.snapshot;
+    const viewRepeat = viewAlias();
+    check(viewRepeat === viewAfter, 'changed');
     compare(c, c.peer, revision);
     const n = (round - 1) * count + index;
     await window.recordPair({ index, seat: c.seat, battle: battles.size, before, after: first.snapshot.revision,
+      viewBefore, viewAfter, viewRepeat,
       repeat: second.snapshot.revision, result: first.status, repeated: second.status,
       original: second.original.status, commits: commits(first), extra: commits(second), alias: n });
   }
@@ -163,7 +190,7 @@ export async function drive({ round, count, playOnly = false }) {
     check(!failure && ids.size === count, 'outcome');
     return { round, count, battles: battles.size, revision, frames: frameCount, connections: clients.length };
   } catch (err) {
-    return { round, index, phase, failure: reason(failure ?? err.message, 'unclassified') };
+    return { round, index, phase, failure: reason(failure ?? err.message, 'unclassified'), diagnostic };
   } finally {
     closing = true;
     for (const c of clients) c.session?.disconnect();

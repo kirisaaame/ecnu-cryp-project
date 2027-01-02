@@ -107,7 +107,7 @@ export function convert(run, lines) {
   return { files, problems, client };
 }
 
-function prepare() {
+export function prepare() {
   const run = 'a14-' + randomUUID().replaceAll('-', '').slice(0, 16);
   const dir = join('artifacts', 'a-performance', run);
   const digest = path => createHash('sha256').update(readFileSync(path)).digest('hex');
@@ -132,7 +132,7 @@ function prepare() {
   writeFileSync(join(dir, 'plan.json'), JSON.stringify(plan, null, 2) + '\n', { flag: 'wx' });
   writeFileSync(join(dir, 'schedule.jsonl'), Array.from(schedule(run), x => JSON.stringify(x)).join('\n') + '\n',
     { flag: 'wx' });
-  console.log(dir);
+  return dir;
 }
 
 export function collect(dir) {
@@ -158,7 +158,7 @@ export function collect(dir) {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
     const [, , mode, dir] = process.argv;
-    if (mode === 'plan' && process.argv.length === 3) prepare();
+    if (mode === 'plan' && process.argv.length === 3) console.log(prepare());
     else if (mode === 'collect' && process.argv.length === 4) {
       const result = collect(dir);
       console.log(JSON.stringify({ samplesValid: result.samplesValid, problems: result.problems.length }));

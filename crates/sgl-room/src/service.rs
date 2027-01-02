@@ -25,6 +25,10 @@ use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use tokio::time::sleep;
 
+#[cfg(all(test, feature = "s9-timing"))]
+#[path = "s9_fixed.rs"]
+mod fixed_bench;
+
 /// 对外可读的运行计数。`enqueued/dequeued/decided/cleaned` 只增不减。
 /// `scenario` 与 `experiment_run_id` 标明本实例是普通对局还是业务实验。
 /// `chat_*` 是协作流的独立计数，与游戏计数互不影响。
@@ -175,6 +179,8 @@ impl Sink for Peer {
 }
 
 enum Event {
+    #[cfg(all(test, feature = "s9-timing"))]
+    RestoreFixture(usize, oneshot::Sender<Option<(u64, usize)>>),
     Command {
         sink: Arc<dyn Sink>,
         command: Box<Command>,
@@ -598,6 +604,10 @@ impl Actor {
     async fn run(mut self) {
         while let Some(event) = self.rx.recv().await {
             match event {
+                #[cfg(all(test, feature = "s9-timing"))]
+                Event::RestoreFixture(index, done) => {
+                    let _ = done.send(fixed_bench::restore(&mut self, index));
+                }
                 Event::Command {
                     sink,
                     command,
